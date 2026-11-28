@@ -7949,12 +7949,15 @@ fAvaFile.addEventListener('change', e => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = ev => keepOriginal(ev.target.result, url => {
-    fAvaData = url;
-    fAvaImg.src = url;
+  reader.onload = ev => {
+    const raw = ev.target.result;
+    /* 预览直接用刚选的原图；存储引用只用来保存，不能拿来当图片地址显示 */
+    fAvaImg.src = raw;
     fAvaImg.style.display = 'block';
     fAvaBox.querySelector('svg').style.display = 'none';
-  });
+    fAvaData = raw;
+    keepOriginal(raw, ref => { if (ref) fAvaData = ref; });
+  };
   reader.readAsDataURL(file);
   fAvaFile.value = '';
 });
