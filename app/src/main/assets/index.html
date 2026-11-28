@@ -5874,6 +5874,9 @@ html.yp-dark #hgPage { background:#fff; color:#111; }
               <div class="fld"><div class="fld-l">Personality</div>
                 <textarea id="fTrait" placeholder="自由描述 TA 的性格，用逗号分隔。例如：温柔但有点慢热，熟了之后话很多，不太会主动表达情绪…"></textarea>
               </div>
+<div class="fld"><div class="fld-l">Speech</div>
+<textarea id="fSpeech" placeholder="说话风格：话多话少、句子长短、口头禅、语气（例如：话短，爱省略，嘴硬心软，句尾常带一个“哼”）…"></textarea>
+</div>
 
               <div class="fld"><div class="fld-l">Appearance</div>
                 <textarea id="fLook" placeholder="描述外貌、气质、穿搭风格…"></textarea></div>
@@ -7992,6 +7995,7 @@ document.getElementById('fSave').addEventListener('click', () => {
     height:  document.getElementById('fHeight').value.trim(),
     zodiac:  zkey,
     trait:   document.getElementById('fTrait').value.trim(),
+speech:  (document.getElementById('fSpeech') ? document.getElementById('fSpeech').value.trim() : ''),
     look:    document.getElementById('fLook').value.trim(),
     like:    document.getElementById('fLike').value.trim(),
     hate:    document.getElementById('fHate').value.trim(),
@@ -8021,7 +8025,7 @@ function resetFriendForm() {
   fAvaData = '';
   fAvaImg.src = ''; fAvaImg.style.display = 'none';
   fAvaBox.querySelector('svg').style.display = '';
-  ['fName','fAge','fHeight','fTrait','fLook','fLike','fHate','fIdentity','fRomance','fBg'].forEach(i => { const el = document.getElementById(i); if (el) el.value = ''; });
+  ['fName','fAge','fHeight','fTrait','fSpeech','fLook','fLike','fHate','fIdentity','fRomance','fBg'].forEach(i => { const el = document.getElementById(i); if (el) el.value = ''; });
   document.querySelectorAll('.chips .chip.on').forEach(c => c.classList.remove('on'));
   document.getElementById('fZodiac').selectedIndex = 0;
   updateStats();
@@ -29285,10 +29289,11 @@ function chatset_renderSpeakingStyleModule() {
   const examples = chatset_str('chatset_dialogue_examples', '');
   const pt = chatset_map('chatset_preset_taboos');
   let html = '';
-  html += '<div class="cs-row"><span class="cs-lab">说话风格</span><div class="cs-hint">共 10 档，决定角色回复的语气与长度</div><div class="cs-seg" id="csSegWrap">' +
+  /* 说话风格已移到角色档案，聊天设置里不再显示档位与自定义风格 */
+html += '' +
     CHATSET_STYLES.map(s => '<button class="cs-segb' + (s.n === cur ? ' on' : '') + '" data-style="' + s.n + '">' + CHATSET_CIRCLE[s.n - 1] + ' ' + s.t + '<span class="cs-segsub">' + s.d + '</span></button>').join('') +
     '</div></div>';
-  html += '<div class="cs-row"><span class="cs-lab">自定义风格</span><div class="cs-hint">留空表示使用上方预设风格；填写后会追加到系统 prompt</div>' +
+  html += '' +
     '<input class="cs-input" id="csCustomStyle" placeholder="例如：回复里偶尔带一点方言" value="' + esc(custom) + '"></div>';
   /* 接梗：谐音梗 / 双关 / 冷笑话 */
   const punOn = chatset_chkboxOn('chatset_pun_enabled', true);
@@ -52935,6 +52940,7 @@ function ypPeopleBlock(f, existing) {
       if (f.age) cp.push('年龄：' + f.age + '岁');
       if (f.identity) cp.push('身份：' + f.identity);
       if (f.trait) cp.push('性格：' + f.trait);
+      if (f.speech) cp.push('说话风格（以此为准，口气跟着它走）：' + f.speech);
       if (f.look) cp.push('外貌：' + f.look);
       if (f.romance) cp.push('感情观：' + f.romance);
       if (cp.length) parts.push('【你的基本信息（你自己，必须保持一致）】\n' + cp.join('\n'));
@@ -53005,6 +53011,7 @@ function ypPeopleBlock(f, existing) {
     return String(s || '') + '\n\n【说话的人 · 怎么说话】\n' +
       '你是一个有自己脾气和日子的人，在手机上跟对方聊天。你不是在答题，也不是在写报告。\n' +
       '· 说话短，像随手发消息：大多三到十二个字，一口气说完，偶尔分两条。长话只在真想说的时候才说。\n' +
+      '· 口气以这个角色自己的「性格」「说话风格」为准，两者都没写再随意发挥；不要套用统一的口气。\n' +
       '· 先接情绪，再接内容：对方撒娇、撩、闹、催，先回那股劲（笑、嫌、逗、怼、装作听不懂），再决定要不要说正事。\n' +
       '· 有脾气、有反应：会嫌烦，会吐槽，会故意拿乔，会顺着闹，会突然跑题提自己的事。\n' +
       '· 绝对不讲道理：不跟对方掰扯对错，不要求对方解释、举证或「说清楚」，不分析谁说得对、该怎么理解；对方闹情绪就接情绪，不追问原因。\n' +
