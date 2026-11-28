@@ -29456,6 +29456,12 @@ function chatset_openCharacterProfileModal() {
     background: f.bg || f.identity || '', romance: f.romance || ''
   };
   if (!d.romance && f.romance) d.romance = f.romance;   /* 已有档案缺这一项时从好友资料补齐 */
+  /* 新建角色的资料只写在角色记录里；档案副本为空时从角色记录补齐，避免全部显示空白 */
+  [['name', f.name], ['gender', f.gender], ['zodiac', f.zodiac], ['age', f.age], ['height', f.height],
+   ['appearance', f.look || f.appearance], ['personality', f.trait], ['speech', f.speech],
+   ['like', f.like], ['hate', f.hate], ['background', f.bg || f.identity]].forEach(function (kv) {
+    if (!d[kv[0]] && kv[1]) d[kv[0]] = kv[1];
+  });
   /* char 自己换的头像只写在好友资料 f.av，档案副本没同步；以当前真实头像为准 */
   if (p && p.f) d.av = String(p.f.av || '');
   const body = document.getElementById('chatsetProfileBody');
@@ -29476,6 +29482,7 @@ function chatset_openCharacterProfileModal() {
     '<div class="cs-fd"><label>身高（cm）</label><input class="cs-input" id="cpHeight" type="number" inputmode="numeric" value="' + esc(d.height || '') + '" placeholder="例如 178"></div>' +
     '<div class="cs-fd"><label>外貌</label><textarea class="cs-area" id="cpAppearance" placeholder="发色、身形、常穿的衣服…">' + esc(d.appearance || '') + '</textarea></div>' +
     '<div class="cs-fd"><label>性格</label><textarea class="cs-area" id="cpPersonality" placeholder="内向还是外向，说话的习惯…">' + esc(d.personality || '') + '</textarea></div>' +
+'<div class="cs-fd"><label>说话风格</label><textarea class="cs-area" id="cpSpeech" placeholder="话多话少、句子长短、口头禅、语气…">' + esc(d.speech || '') + '</textarea></div>' +
     '<div class="cs-fd"><label>喜欢</label><textarea class="cs-area" id="cpLike" placeholder="喜欢的人事物">' + esc(d.like || '') + '</textarea></div>' +
     '<div class="cs-fd"><label>讨厌</label><textarea class="cs-area" id="cpHate" placeholder="反感、雷区">' + esc(d.hate || '') + '</textarea></div>' +
     '<div class="cs-fd"><label>身份 / 背景</label><textarea class="cs-area" id="cpBackground" placeholder="职业、经历、和你的关系…">' + esc(d.background || '') + '</textarea></div>' +
@@ -29492,12 +29499,22 @@ function chatset_collectProfile() {
     av: window._cs_avatar || '',
     name: v('cpName'), gender: on ? on.getAttribute('data-sex') : '', zodiac: v('cpZodiac'),
     age: v('cpAge'), height: v('cpHeight'), appearance: v('cpAppearance'), personality: v('cpPersonality'),
-    like: v('cpLike'), hate: v('cpHate'), background: v('cpBackground'), romance: v('cpRomance')
+    like: v('cpLike'), hate: v('cpHate'), background: v('cpBackground'), romance: v('cpRomance'), speech: v('cpSpeech')
   };
 }
 function chatset_saveCharacterProfile() {
   const d = chatset_collectProfile();
   if (!d.name) d.name = chatset_peerName();
+  try {
+    const pf = chatset_peer();
+    if (pf && pf.f) {
+      pf.f.speech = d.speech || ''; pf.f.trait = d.personality || pf.f.trait || '';
+      pf.f.gender = d.gender || pf.f.gender || ''; pf.f.height = d.height || pf.f.height || '';
+      pf.f.age = d.age || pf.f.age || ''; pf.f.zodiac = d.zodiac || pf.f.zodiac || '';
+      pf.f.look = d.appearance || pf.f.look || '';
+      localStorage.setItem(LS_FRIENDS, JSON.stringify(friends));
+    }
+  } catch (eSync) {}
   chatset_ss('chatset_character_profile', d);
   const all = chatset_map('chatset_character_profile_all');
   all[chatset_cid] = d;
