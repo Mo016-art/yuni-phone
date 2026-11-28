@@ -53471,12 +53471,8 @@ function ypPeopleBlock(f, existing) {
       render();
     }, function () { T().cur = { kind: 'err', title: '打开失败', url: url, msg: '网络出错' }; render(); });
   }
-  function parseSearch(doc) {
+  function parseSearch(doc, q) {
     var out = [];
-    Array.prototype.slice.call(doc.querySelectorAll('h3 a, h2 a')).forEach(function (a) {
-      var href = a.getAttribute('href') || '';
-      if (a.textContent.trim().length >= 4 && /^https?:/.test(href)) out.push({ title: a.textContent.trim(), href: href, snip: '' });
-    });
     Array.prototype.slice.call(doc.querySelectorAll('#content_left .result, #content_left .c-container')).forEach(function (r) {
       var a = r.querySelector('h3 a'); if (!a) return;
       var p = r.querySelector('.c-abstract, .content-right_8Zs40, .c-span-last, p');
@@ -53488,7 +53484,13 @@ function ypPeopleBlock(f, existing) {
         if (a) out.push({ title: a.textContent.trim(), href: a.getAttribute('href') || '', snip: p ? p.textContent.trim() : '' });
       });
     }
-    return out.filter(function (r) { return r.title && /^https?:/.test(r.href || ''); }).slice(0, 10);
+    /* 相关性过滤：标题或摘要必须包含搜索词的前两个字，避免混进无关链接 */
+    var key = String(q || '').replace(/\s+/g, '').slice(0, 2).toLowerCase();
+    return out.filter(function (r) {
+      if (!r.title || !/^https?:/.test(r.href || '')) return false;
+      if (key.length < 2) return true;
+      return (r.title + ' ' + r.snip).toLowerCase().indexOf(key) >= 0;
+    }).slice(0, 10);
   }
   function doSearch(q) {
     var baiduUrl = 'https://www.baidu.com/s?wd=' + encodeURIComponent(q);
@@ -53496,12 +53498,12 @@ function ypPeopleBlock(f, existing) {
     go({ kind: 'loading', title: q, url: baiduUrl, q: q });
     var show = function (items, shown, raw) { T().cur = { kind: 'search', title: q, url: shown, q: q, items: items, raw: raw || '' }; render(); };
     fetchHtml(baiduUrl).then(function (html) {
-      var items = (typeof html === 'string' && html.indexOf('ERR:') !== 0) ? parseSearch(new DOMParser().parseFromString(html, 'text/html')) : [];
+      var items = (typeof html === 'string' && html.indexOf('ERR:') !== 0) ? parseSearch(new DOMParser().parseFromString(html, 'text/html'), q) : [];
       if (items.length) return show(items, baiduUrl);
       var dB = (typeof html === 'string' && html.indexOf('ERR:') !== 0) ? new DOMParser().parseFromString(html, 'text/html') : null;
       window.__brLastRaw = dB && dB.body ? ((dB.title ? '页面标题：' + dB.title + '\n' : '') + (dB.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400)) : String(html || '').slice(0, 200);
       return fetchHtml(bingUrl).then(function (h2) {
-        var it2 = (typeof h2 === 'string' && h2.indexOf('ERR:') !== 0) ? parseSearch(new DOMParser().parseFromString(h2, 'text/html')) : [];
+        var it2 = (typeof h2 === 'string' && h2.indexOf('ERR:') !== 0) ? parseSearch(new DOMParser().parseFromString(h2, 'text/html'), q) : [];
         show(it2, bingUrl, it2.length ? '' : (window.__brLastRaw || ''));
       });
     }).catch(function () { T().cur = { kind: 'err', title: '搜索失败', url: baiduUrl, msg: '网络出错' }; render(); });
