@@ -53130,18 +53130,34 @@ function ypPeopleBlock(f, existing) {
       if (typeof curCid !== 'undefined' && curCid === cid && typeof renderChat === 'function') renderChat(cid);
     } catch (e) {}
   }
+  function parseSearchDoc(doc) {
+    var out = [];
+    Array.prototype.slice.call(doc.querySelectorAll('#content_left .result, #content_left .c-container')).forEach(function (r) {
+      var a = r.querySelector('h3 a'); if (!a) return;
+      var p = r.querySelector('.c-abstract, .content-right_8Zs40, .c-span-last, p');
+      out.push({ title: a.textContent.trim(), href: a.getAttribute('href') || '', snip: p ? p.textContent.trim() : '' });
+    });
+    if (!out.length) {
+      Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).forEach(function (li) {
+        var a = li.querySelector('h2 a'); var p = li.querySelector('.b_caption p, p');
+        if (a) out.push({ title: a.textContent.trim(), href: a.getAttribute('href') || '', snip: p ? p.textContent.trim() : '' });
+      });
+    }
+    return out.filter(function (r) { return r.title && /^https?:/.test(r.href || ''); }).slice(0, 6);
+  }
   async function builtinWebSearch(args, cid) {
     var q = String((args && args.q) || '').trim();
     if (!q) return '没有搜索词';
-    var html = await bridge('webFetch', { url: 'https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN' });
-    if (typeof html !== 'string' || html.indexOf('ERR:') === 0) return '搜索失败：' + String(html || '没有响应').slice(0, 80);
-    var doc = new DOMParser().parseFromString(html, 'text/html');
-    var items = Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).slice(0, 6);
-    if (!items.length) return '没有解析到搜索结果（可能需要验证）';
-    return items.map(function (li, i) {
-      var a = li.querySelector('h2 a'); var p = li.querySelector('.b_caption p, p');
-      return (i + 1) + '. ' + (a ? a.textContent.trim() : '') + '｜' + (p ? p.textContent.trim() : '') + '｜' + (a ? a.getAttribute('href') : '');
-    }).join('\n');
+    var urls = ['https://www.baidu.com/s?wd=' + encodeURIComponent(q),
+                'https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN'];
+    var lastErr = '';
+    for (var i = 0; i < urls.length; i++) {
+      var html = await bridge('webFetch', { url: urls[i] });
+      if (typeof html !== 'string' || html.indexOf('ERR:') === 0) { lastErr = String(html || '没有响应').slice(0, 80); continue; }
+      var items = parseSearchDoc(new DOMParser().parseFromString(html, 'text/html'));
+      if (items.length) return items.map(function (r, k) { return (k + 1) + '. ' + r.title + '｜' + r.snip + '｜' + r.href; }).join('\n');
+    }
+    return lastErr ? ('搜索失败：' + lastErr) : '没有解析到搜索结果（可能需要验证）';
   }
   async function callMcpTool(fullName, args, cid) {
     if (fullName === 'web_search') return builtinWebSearch(args || {}, cid);
@@ -53455,19 +53471,40 @@ function ypPeopleBlock(f, existing) {
       render();
     }, function () { T().cur = { kind: 'err', title: '打开失败', url: url, msg: '网络出错' }; render(); });
   }
-  function doSearch(q) {
-    var url = 'https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN';
-    go({ kind: 'loading', title: q, url: url, q: q });
-    fetchHtml(url).then(function (html) {
-      if (typeof html !== 'string' || html.indexOf('ERR:') === 0) { T().cur = { kind: 'err', title: '搜索失败', url: url, msg: String(html || '').slice(4, 120) }; render(); return; }
-      var doc = new DOMParser().parseFromString(html, 'text/html');
-      var items = Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).slice(0, 10).map(function (li) {
+  function parseSearch(doc) {
+    var out = [];
+    Array.prototype.slice.call(doc.querySelectorAll('h3 a, h2 a')).forEach(function (a) {
+      var href = a.getAttribute('href') || '';
+      if (a.textContent.trim().length >= 4 && /^https?:/.test(href)) out.push({ title: a.textContent.trim(), href: href, snip: '' });
+    });
+    Array.prototype.slice.call(doc.querySelectorAll('#content_left .result, #content_left .c-container')).forEach(function (r) {
+      var a = r.querySelector('h3 a'); if (!a) return;
+      var p = r.querySelector('.c-abstract, .content-right_8Zs40, .c-span-last, p');
+      out.push({ title: a.textContent.trim(), href: a.getAttribute('href') || '', snip: p ? p.textContent.trim() : '' });
+    });
+    if (!out.length) {
+      Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).forEach(function (li) {
         var a = li.querySelector('h2 a'); var p = li.querySelector('.b_caption p, p');
-        return { title: a ? a.textContent.trim() : '', href: a ? a.getAttribute('href') : '', snip: p ? p.textContent.trim() : '' };
-      }).filter(function (r) { return r.title && /^https?:/.test(r.href || ''); });
-      T().cur = { kind: 'search', title: q, url: url, q: q, items: items };
-      render();
-    }, function () { T().cur = { kind: 'err', title: '搜索失败', url: url, msg: '网络出错' }; render(); });
+        if (a) out.push({ title: a.textContent.trim(), href: a.getAttribute('href') || '', snip: p ? p.textContent.trim() : '' });
+      });
+    }
+    return out.filter(function (r) { return r.title && /^https?:/.test(r.href || ''); }).slice(0, 10);
+  }
+  function doSearch(q) {
+    var baiduUrl = 'https://www.baidu.com/s?wd=' + encodeURIComponent(q);
+    var bingUrl = 'https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN';
+    go({ kind: 'loading', title: q, url: baiduUrl, q: q });
+    var show = function (items, shown, raw) { T().cur = { kind: 'search', title: q, url: shown, q: q, items: items, raw: raw || '' }; render(); };
+    fetchHtml(baiduUrl).then(function (html) {
+      var items = (typeof html === 'string' && html.indexOf('ERR:') !== 0) ? parseSearch(new DOMParser().parseFromString(html, 'text/html')) : [];
+      if (items.length) return show(items, baiduUrl);
+      var dB = (typeof html === 'string' && html.indexOf('ERR:') !== 0) ? new DOMParser().parseFromString(html, 'text/html') : null;
+      window.__brLastRaw = dB && dB.body ? ((dB.title ? '页面标题：' + dB.title + '\n' : '') + (dB.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400)) : String(html || '').slice(0, 200);
+      return fetchHtml(bingUrl).then(function (h2) {
+        var it2 = (typeof h2 === 'string' && h2.indexOf('ERR:') !== 0) ? parseSearch(new DOMParser().parseFromString(h2, 'text/html')) : [];
+        show(it2, bingUrl, it2.length ? '' : (window.__brLastRaw || ''));
+      });
+    }).catch(function () { T().cur = { kind: 'err', title: '搜索失败', url: baiduUrl, msg: '网络出错' }; render(); });
   }
   function goFromInput(v) {
     v = (v || '').trim(); if (!v) return;
@@ -53496,6 +53533,7 @@ function ypPeopleBlock(f, existing) {
         tile('https://www.bilibili.com/v/popular/all', 'B站热门', '#fb7299', 'B') + tile('https://www.ctrip.com', '携程', '#1d4ed8', '携') + '</div>' +
         '<div class="br-sec">收藏夹</div>' + fav;
     } else if (c.kind === 'search') {
+      if (!c.items.length) { b.innerHTML = '<div class="br-note">没有解析到搜索结果。搜索页返回的内容开头是：</div><div class="br-txt">' + esc(c.raw || '（空）') + '</div>'; return; }
       b.innerHTML = c.items.length ? c.items.map(function (r) {
         return '<div class="br-card" data-open="' + esc(r.href) + '"><div class="tt">' + esc(r.title) + '</div><div class="sn">' + esc(r.snip) + '</div><div class="ul">' + esc(r.href) + '</div></div>';
       }).join('') : '<div class="br-note">没有解析到搜索结果，可能需要验证</div>';
@@ -53524,7 +53562,7 @@ function ypPeopleBlock(f, existing) {
     var canFav = (c.kind === 'page' || c.kind === 'search');
     $b('brSheet').innerHTML = '<div class="br-grip"></div>' +
       '<div class="br-prof"><div class="br-av" style="width:44px;height:44px">' + avHTML() + '</div><div><div style="font-size:16px;font-weight:600">个人</div><div style="font-size:12px;color:#8a909e">' + (S.inco ? '无痕模式已开启' : '正常浏览') + '</div></div></div>' +
-      '<div class="br-grid"><div data-m="fav">★<br>收藏夹</div><div data-m="hist">⟲<br>历史浏览记录</div><div data-m="dl">⤓<br>下载</div><div data-m="set">⚙<br>设置</div></div>' +
+      '<div class="br-grid"><div data-m="fav">★<br>收藏夹</div><div data-m="hist">⟲<br>历史浏览记录</div></div>' +
       '<div class="br-sw" data-m="inco"><span>无痕模式</span><span class="br-tg ' + (S.inco ? 'on' : '') + '"></span></div>' +
       '<div class="br-sw" data-m="night"><span>日夜切换（' + (S.night ? '夜间' : '日间') + '）</span><span class="br-tg ' + (S.night ? 'on' : '') + '"></span></div>' +
       '<div class="br-grid"><div data-m="home">⌂<br>首页</div><div data-m="newtab">＋<br>新标签页</div><div data-m="addfav" style="' + (canFav ? '' : 'opacity:.4') + '">☆<br>添加到收藏夹</div><div data-m="desk">▣<br>返回桌面</div>' +
