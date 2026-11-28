@@ -53130,7 +53130,21 @@ function ypPeopleBlock(f, existing) {
       if (typeof curCid !== 'undefined' && curCid === cid && typeof renderChat === 'function') renderChat(cid);
     } catch (e) {}
   }
+  async function builtinWebSearch(args, cid) {
+    var q = String((args && args.q) || '').trim();
+    if (!q) return '没有搜索词';
+    var html = await bridge('webFetch', { url: 'https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN' });
+    if (typeof html !== 'string' || html.indexOf('ERR:') === 0) return '搜索失败：' + String(html || '没有响应').slice(0, 80);
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var items = Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).slice(0, 6);
+    if (!items.length) return '没有解析到搜索结果（可能需要验证）';
+    return items.map(function (li, i) {
+      var a = li.querySelector('h2 a'); var p = li.querySelector('.b_caption p, p');
+      return (i + 1) + '. ' + (a ? a.textContent.trim() : '') + '｜' + (p ? p.textContent.trim() : '') + '｜' + (a ? a.getAttribute('href') : '');
+    }).join('\n');
+  }
   async function callMcpTool(fullName, args, cid) {
+    if (fullName === 'web_search') return builtinWebSearch(args || {}, cid);
     var found = null;
     (window.ntMcp || []).forEach(function (sv) {
       if (found || !sv || sv.enabled === false || !scopeOk(sv, cid)) return;
@@ -53224,6 +53238,23 @@ function ypPeopleBlock(f, existing) {
     var took = Date.now() - t0;
     if (Array.isArray(mlist)) window.ntMcp = mlist;
     var oaTools = toolsFromPage(cid);
+    var _ll = '';
+    try {
+      var _mm = (req.messages || []);
+      for (var _i = _mm.length - 1; _i >= 0; _i--) {
+        if (_mm[_i] && _mm[_i].role === 'user') {
+          var _c = _mm[_i].content;
+          _ll = typeof _c === 'string' ? _c : (Array.isArray(_c) ? _c.map(function (b) { return (b && b.text) || ''; }).join(' ') : '');
+          break;
+        }
+      }
+    } catch (eLL) {}
+    var searchIntent = /(查一下|查查|查个|搜一下|搜搜|搜索|帮我查|帮我搜|找找|网上|百度|必应|最新|新闻)/.test(_ll);
+    if (searchIntent) {
+      oaTools = (oaTools || []).concat([{ type: 'function', function: { name: 'web_search',
+        description: '在网上搜索，返回前几条结果的标题、摘要和链接。需要查最新信息或事实时用它。',
+        parameters: { type: 'object', properties: { q: { type: 'string', description: '搜索词' } }, required: ['q'] } } }]);
+    }
     var detail = Array.isArray(mlist) ? mlist.map(function (s) {
       return (s.name || '?') + ':' + (s.enabled !== false ? '启用' : '停用') + ':' + (s.scope || 'all') + ':' + ((s.tools || []).filter(function (x) { return x.enabled; }).length) + '个开';
     }).join(' | ') : ('列表非数组:' + (mlist === null ? 'null' : typeof mlist) + '，耗时' + took + 'ms，桥接' + (window.YuniBridge ? '有' : '无'));
@@ -53256,7 +53287,7 @@ function ypPeopleBlock(f, existing) {
       return lastUser.trim().length >= 2 && kws.some(function (k) { return lastUser.indexOf(k) >= 0; });
     });
     var ACT_RE = /(带我|带你|你去|你快去|去找|前往|出发|进入|开始玩|陪我玩|一起玩|探索|注册|登录|帮我查|查一下|下单|购买)/;
-    if (!forced && /(mcp|MCP|工具|调用|外部服务)/.test(lastUser) && (window.ntMcp || []).some(function (sv) { return sv && sv.enabled !== false && scopeOk(sv, cid); })) forced = true;
+    if (!forced && (searchIntent || (/(mcp|MCP|工具|调用|外部服务)/.test(lastUser) && (window.ntMcp || []).some(function (sv) { return sv && sv.enabled !== false && scopeOk(sv, cid); })))) forced = true;
     var wantStream = !!req.stream;
     var text = null;
     var forcedRetried = false, toolsRan = false, nudged = false;
@@ -53327,119 +53358,229 @@ function ypPeopleBlock(f, existing) {
 <script>(function(){var s=document.createElement('style');s.textContent='.bub,.bub *,.bub-row .bub{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}';document.head.appendChild(s);})();</script>
 
 <script>
-/* ===== 浏览器 App（仿 Edge 内页）：搜索 / 打开网页 / 让 char 总结或筛选 ===== */
+/* ===== 浏览器 App（仿 Edge）：首页 / 多标签 / 搜索 / 收藏 / 历史 / 无痕 / 日夜 ===== */
 (function () {
   if (window.__brInit) return; window.__brInit = true;
-  var css = '#brPage{position:absolute;inset:0;background:#f6f7fb;z-index:9000;display:none;flex-direction:column;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1d1f24}' +
-    '#brPage.on{display:flex}' +
-    '.br-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid #e6e8ef}' +
-    '.br-av{width:30px;height:30px;border-radius:50%;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;overflow:hidden;flex:none}' +
-    '.br-av img{width:100%;height:100%;object-fit:cover}' +
-    '.br-url{flex:1;min-width:0;border:1px solid #d6dae4;border-radius:999px;padding:7px 12px;font-size:14px;outline:none;background:#f3f5fa}' +
-    '.br-btn{border:none;background:none;font-size:18px;color:#2563eb;padding:4px 6px;cursor:pointer}' +
-    '.br-body{flex:1;overflow:auto;padding:12px}' +
-    '.br-card{background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:10px 12px;margin-bottom:10px}' +
-    '.br-card .tt{color:#1a56db;font-size:15px;font-weight:600;cursor:pointer;line-height:1.4}' +
-    '.br-card .sn{font-size:13px;color:#555c6b;margin-top:4px;line-height:1.5}' +
-    '.br-card .ul{font-size:11px;color:#8a909e;margin-top:4px;word-break:break-all}' +
-    '.br-sum{background:#eef4ff;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px;line-height:1.6;white-space:pre-wrap}' +
-    '.br-bar{display:flex;justify-content:center;gap:10px;align-items:center;padding:8px 6px;background:#fff;border-top:1px solid #e6e8ef}' +
-    '.br-act{font-size:12px;color:#2563eb;border:1px solid #2563eb;background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}' +
-    '.br-tip{font-size:12px;color:#8a909e;text-align:center;padding:24px 8px;line-height:1.6}';
+  var css = [
+    '#brPage{position:absolute;inset:0;z-index:9000;display:none;flex-direction:column;background:#fff;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1d1f24}',
+    '#brPage.on{display:flex}',
+    '#brPage.night{background:#1b1d22;color:#e8eaf0}',
+    '.br-top{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #e6e8ef}',
+    '.night .br-top{border-bottom-color:#2c2f38}',
+    '.br-av{width:36px;height:36px;border-radius:50%;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;overflow:hidden;flex:none;cursor:pointer}',
+    '.br-av img{width:100%;height:100%;object-fit:cover}',
+    '.br-url{flex:1;min-width:0;border:1px solid #d6dae4;border-radius:999px;padding:8px 14px;font-size:15px;outline:none;background:#f3f5fa;color:inherit}',
+    '.night .br-url{background:#262a33;border-color:#3a3f4b}',
+    '.br-ic{border:none;background:none;font-size:20px;color:#2563eb;padding:4px 6px;cursor:pointer;line-height:1}',
+    '.br-body{flex:1;overflow:auto;padding:14px 14px 20px;background:#f6f7fb}',
+    '.night .br-body{background:#1b1d22}',
+    '.br-hi{display:flex;align-items:center;justify-content:space-between;margin:6px 0 16px;font-size:18px;font-weight:600}',
+    '.br-srch{border:1px solid #d6dae4;border-radius:999px;padding:12px 16px;background:#fff;display:flex;align-items:center;gap:8px}',
+    '.night .br-srch{background:#262a33;border-color:#3a3f4b}',
+    '.br-srch input{flex:1;border:none;outline:none;font-size:15px;background:transparent;color:inherit}',
+    '.br-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}',
+    '.br-tile{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;cursor:pointer}',
+    '.br-tile i{width:54px;height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;font-size:20px;color:#fff}',
+    '.br-sec{font-size:13px;color:#8a909e;margin:14px 2px 6px;word-break:break-all}',
+    '.br-card{background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:10px 12px;margin-bottom:10px;cursor:pointer}',
+    '.night .br-card{background:#262a33;border-color:#3a3f4b}',
+    '.br-card .tt{color:#1a56db;font-size:15px;font-weight:600;line-height:1.4}',
+    '.night .br-card .tt{color:#8ab4ff}',
+    '.br-card .sn{font-size:13px;color:#555c6b;margin-top:4px;line-height:1.5}',
+    '.br-card .ul{font-size:11px;color:#8a909e;margin-top:4px;word-break:break-all}',
+    '.br-txt{white-space:pre-wrap;font-size:14px;line-height:1.7;background:#fff;border-radius:12px;padding:12px;border:1px solid #e6e8ef}',
+    '.night .br-txt{background:#262a33;border-color:#3a3f4b}',
+    '.br-bot{display:flex;justify-content:space-around;align-items:center;padding:6px 4px 8px;border-top:1px solid #e6e8ef;background:#fff}',
+    '.night .br-bot{background:#1b1d22;border-top-color:#2c2f38}',
+    '.br-tabs{width:26px;height:26px;border:2px solid #2563eb;border-radius:6px;color:#2563eb;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer}',
+    '.br-menu{position:absolute;inset:0;background:rgba(0,0,0,.35);display:none;z-index:9100}',
+    '.br-menu.on{display:block}',
+    '.br-sheet{position:absolute;left:0;right:0;bottom:0;background:#f5f5f5;border-radius:22px 22px 0 0;padding:14px 14px 22px;color:#1d1f24;max-height:85%;overflow:auto}',
+    '.night .br-sheet{background:#23262e;color:#e8eaf0}',
+    '.br-grip{width:44px;height:5px;background:#c8ccd6;border-radius:4px;margin:0 auto 12px}',
+    '.br-prof{background:#fff;border-radius:16px;padding:12px;display:flex;align-items:center;gap:12px;margin-bottom:12px}',
+    '.night .br-prof{background:#2c3039}',
+    '.br-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;text-align:center;font-size:12px;margin-bottom:12px}',
+    '.br-grid div{background:#fff;border-radius:14px;padding:12px 4px;cursor:pointer;line-height:1.5}',
+    '.night .br-grid div{background:#2c3039}',
+    '.br-sw{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-size:14px;cursor:pointer}',
+    '.night .br-sw{background:#2c3039}',
+    '.br-tg{width:44px;height:24px;border-radius:999px;background:#c8ccd6;position:relative;flex:none}',
+    '.br-tg.on{background:#2563eb}',
+    '.br-tg::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}',
+    '.br-tg.on::after{left:23px}',
+    '.br-note{font-size:12px;color:#8a909e;text-align:center;margin-top:8px;line-height:1.6}'
+  ].join('');
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   var pg = document.createElement('div'); pg.id = 'brPage';
-  pg.innerHTML = '<div class="br-top"><div class="br-av" id="brAv"></div>' +
-    '<input class="br-url" id="brUrl" placeholder="搜索或输入网址" enterkeyhint="search">' +
-    '<button class="br-btn" id="brGo">→</button><button class="br-btn" id="brClose">✕</button></div>' +
-    '<div class="br-body" id="brBody"></div>' +
-    '<div class="br-bar"><button class="br-act" id="brSum">让 char 总结</button></div>';
+  pg.innerHTML = '<div class="br-top" id="brTop"></div><div class="br-body" id="brBody"></div><div class="br-bot" id="brBot"></div>' +
+    '<div class="br-menu" id="brMenu"><div class="br-sheet" id="brSheet"></div></div>';
   (document.querySelector('.phone-screen') || document.body).appendChild(pg);
 
-  var br = { mode: 'home', results: [], q: '', page: null };
+  var S = { tabs: [], cur: 0, favs: [], hist: [], inco: false, night: false, nextId: 1 };
+  try { S.favs = JSON.parse(localStorage.getItem('yp_br_favs') || '[]'); } catch (e) {}
+  try { S.hist = JSON.parse(localStorage.getItem('yp_br_hist') || '[]'); } catch (e) {}
+
   function $b(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-
-  function openBrowser() {
-    pg.classList.add('on');
-    var u = (window.YPUser && YPUser.get) ? YPUser.get() : {};
-    $b('brAv').innerHTML = u.av ? '<img src="' + esc(u.av) + '" alt="">' : esc((u.name || '我').charAt(0));
-    if (br.mode === 'home') $b('brBody').innerHTML = '<div class="br-tip">输入关键词搜索，或直接输入网址。<br>char 可以帮你总结搜索结果，或总结正在看的网页。</div>';
+  function T() { return S.tabs[S.cur]; }
+  function newTab() { var t = { id: S.nextId++, stack: [], fwd: [], cur: { kind: 'home' } }; S.tabs.push(t); S.cur = S.tabs.length - 1; }
+  function saveAll() {
+    try {
+      localStorage.setItem('yp_br_favs', JSON.stringify(S.favs));
+      if (!S.inco) localStorage.setItem('yp_br_hist', JSON.stringify(S.hist.slice(-200)));
+    } catch (e) {}
   }
-  function closeBrowser() { pg.classList.remove('on'); }
+  function avHTML() {
+    var u = (window.YPUser && YPUser.get) ? YPUser.get() : {};
+    return u.av ? '<img src="' + esc(u.av) + '" alt="">' : esc((u.name || '我').charAt(0));
+  }
+  function fetchHtml(url) { return window.NT ? window.NT.call('webFetch', { url: url }) : Promise.resolve('ERR:没有桥接'); }
+  function go(state) {
+    var t = T(); if (t.cur) t.stack.push(t.cur); t.fwd = []; t.cur = state; render();
+  }
+  function back() { var t = T(); if (t.stack.length) { t.fwd.push(t.cur); t.cur = t.stack.pop(); } else { t.cur = { kind: 'home' }; } render(); }
+  function fwd() { var t = T(); if (t.fwd.length) { t.stack.push(t.cur); t.cur = t.fwd.pop(); render(); } }
 
-  function fetchUrl(url) { return window.NT ? window.NT.call('webFetch', { url: url }) : Promise.resolve('ERR:没有桥接'); }
-
-  function showError(msg) { $b('brBody').innerHTML = '<div class="br-tip">' + esc(msg) + '</div>'; }
-
-  function brSearch(q) {
-    br.mode = 'search'; br.q = q;
-    $b('brBody').innerHTML = '<div class="br-tip">搜索中…</div>';
-    fetchUrl('https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN').then(function (html) {
-      if (typeof html !== 'string' || html.indexOf('ERR:') === 0) return showError('搜索失败：' + String(html || '').slice(4, 80));
+  function loadPage(url) {
+    go({ kind: 'loading', title: url, url: url });
+    fetchHtml(url).then(function (html) {
+      if (typeof html !== 'string' || html.indexOf('ERR:') === 0) { T().cur = { kind: 'err', title: '打开失败', url: url, msg: String(html || '').slice(4, 120) }; render(); return; }
       var doc = new DOMParser().parseFromString(html, 'text/html');
-      var items = Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).slice(0, 10);
-      br.results = items.map(function (li) {
+      Array.prototype.forEach.call(doc.querySelectorAll('script,style,noscript,svg'), function (n) { n.remove(); });
+      var text = ((doc.body && doc.body.innerText) || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+      T().cur = { kind: 'page', title: (doc.title || url), url: url, text: text.slice(0, 20000) };
+      if (!S.inco) { S.hist.push({ t: Date.now(), title: T().cur.title, url: url }); saveAll(); }
+      render();
+    }, function () { T().cur = { kind: 'err', title: '打开失败', url: url, msg: '网络出错' }; render(); });
+  }
+  function doSearch(q) {
+    var url = 'https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=zh-Hans&cc=CN';
+    go({ kind: 'loading', title: q, url: url, q: q });
+    fetchHtml(url).then(function (html) {
+      if (typeof html !== 'string' || html.indexOf('ERR:') === 0) { T().cur = { kind: 'err', title: '搜索失败', url: url, msg: String(html || '').slice(4, 120) }; render(); return; }
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var items = Array.prototype.slice.call(doc.querySelectorAll('li.b_algo')).slice(0, 10).map(function (li) {
         var a = li.querySelector('h2 a'); var p = li.querySelector('.b_caption p, p');
         return { title: a ? a.textContent.trim() : '', href: a ? a.getAttribute('href') : '', snip: p ? p.textContent.trim() : '' };
       }).filter(function (r) { return r.title && /^https?:/.test(r.href || ''); });
-      if (!br.results.length) return showError('没有解析到搜索结果，可能需要验证。');
-      $b('brBody').innerHTML = br.results.map(function (r, i) {
-        return '<div class="br-card"><div class="tt" data-br-open="' + i + '">' + esc(r.title) + '</div>' +
-          '<div class="sn">' + esc(r.snip) + '</div><div class="ul">' + esc(r.href) + '</div></div>';
-      }).join('');
-    }, function () { showError('搜索失败，请检查网络。'); });
+      T().cur = { kind: 'search', title: q, url: url, q: q, items: items };
+      render();
+    }, function () { T().cur = { kind: 'err', title: '搜索失败', url: url, msg: '网络出错' }; render(); });
+  }
+  function goFromInput(v) {
+    v = (v || '').trim(); if (!v) return;
+    if (/^https?:\/\//i.test(v)) loadPage(v); else doSearch(v);
+  }
+  function tile(url, name, color, ch) {
+    return '<div class="br-tile" data-open="' + esc(url) + '"><i style="background:' + color + '">' + esc(ch) + '</i>' + esc(name) + '</div>';
   }
 
-  function brPageOpen(url) {
-    br.mode = 'page';
-    $b('brUrl').value = url;
-    $b('brBody').innerHTML = '<div class="br-tip">加载中…</div>';
-    fetchUrl(url).then(function (html) {
-      if (typeof html !== 'string' || html.indexOf('ERR:') === 0) return showError('打开失败：' + String(html || '').slice(4, 80));
-      var doc = new DOMParser().parseFromString(html, 'text/html');
-      Array.prototype.forEach.call(doc.querySelectorAll('script,style,noscript'), function (n) { n.remove(); });
-      var text = ((doc.body && doc.body.innerText) || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-      br.page = { url: url, title: (doc.title || url), text: text.slice(0, 6000) };
-      $b('brBody').innerHTML = '<div class="br-card"><div class="tt">' + esc(br.page.title) + '</div><div class="ul">' + esc(url) + '</div></div>' +
-        '<div class="br-card"><div class="sn" style="white-space:pre-wrap;color:#1d1f24">' + esc(br.page.text.slice(0, 2500)) + '</div></div>';
-    }, function () { showError('打开失败，请检查网络。'); });
+  function renderTop() {
+    var c = T().cur;
+    var v = (c.kind === 'search') ? (c.q || '') : ((c.kind === 'page' || c.kind === 'loading' || c.kind === 'err') ? (c.url || '') : '');
+    $b('brTop').innerHTML = '<div class="br-av" id="brAvBtn">' + avHTML() + '</div>' +
+      '<input class="br-url" id="brUrl" placeholder="搜索或输入网址" value="' + esc(v) + '" enterkeyhint="go">' +
+      '<button class="br-ic" id="brGo" title="前往">→</button><button class="br-ic" id="brClose" title="返回桌面">✕</button>';
+  }
+  function renderBody() {
+    var c = T().cur, b = $b('brBody');
+    if (c.kind === 'home') {
+      var fav = S.favs.length ? S.favs.map(function (f) {
+        return '<div class="br-card" data-open="' + esc(f.url) + '"><div class="tt">' + esc(f.title) + '</div><div class="ul">' + esc(f.url) + '</div></div>';
+      }).join('') : '<div class="br-note">还没有收藏，菜单里可以「添加到收藏夹」</div>';
+      b.innerHTML = '<div class="br-hi"><span>早上好</span><span style="font-size:13px;color:#8a909e">' + (S.inco ? '无痕模式' : '') + '</span></div>' +
+        '<div class="br-srch"><span style="color:#8a909e">⌕</span><input id="brQ" placeholder="搜索或询问任何内容" enterkeyhint="search"></div>' +
+        '<div class="br-tiles">' + tile('https://www.baidu.com', '百度', '#2563eb', '百') + tile('https://www.bing.com', '必应', '#0ea5e9', 'B') +
+        tile('https://www.bilibili.com/v/popular/all', 'B站热门', '#fb7299', 'B') + tile('https://www.ctrip.com', '携程', '#1d4ed8', '携') + '</div>' +
+        '<div class="br-sec">收藏夹</div>' + fav;
+    } else if (c.kind === 'search') {
+      b.innerHTML = c.items.length ? c.items.map(function (r) {
+        return '<div class="br-card" data-open="' + esc(r.href) + '"><div class="tt">' + esc(r.title) + '</div><div class="sn">' + esc(r.snip) + '</div><div class="ul">' + esc(r.href) + '</div></div>';
+      }).join('') : '<div class="br-note">没有解析到搜索结果，可能需要验证</div>';
+    } else if (c.kind === 'page') {
+      b.innerHTML = '<div class="br-sec">' + esc(c.url) + '</div><div class="br-txt">' + esc(c.text) + '</div>';
+    } else if (c.kind === 'list') {
+      b.innerHTML = c.items.length ? c.items.map(function (x) {
+        return '<div class="br-card" data-open="' + esc(x.url) + '"><div class="tt">' + esc(x.title) + '</div><div class="ul">' + esc(x.url) + '</div></div>';
+      }).join('') : '<div class="br-note">这里还是空的</div>';
+    } else if (c.kind === 'loading') {
+      b.innerHTML = '<div class="br-note" style="padding-top:40px">加载中…</div>';
+    } else {
+      b.innerHTML = '<div class="br-note" style="padding-top:40px">' + esc(c.msg || '出错了') + '</div>';
+    }
+  }
+  function renderBot() {
+    $b('brBot').innerHTML = '<button class="br-ic" id="brBk" title="返回上一级">←</button>' +
+      '<button class="br-ic" id="brFw" title="前进">→</button>' +
+      '<button class="br-ic" id="brNew" title="添加标签页">＋</button>' +
+      '<div class="br-tabs" id="brTabs" title="标签页">' + S.tabs.length + '</div>' +
+      '<button class="br-ic" id="brHome" title="首页">⌂</button>' +
+      '<button class="br-ic" id="brMenuBtn" title="菜单">☰</button>';
+  }
+  function renderMenu() {
+    var c = T().cur;
+    var canFav = (c.kind === 'page' || c.kind === 'search');
+    $b('brSheet').innerHTML = '<div class="br-grip"></div>' +
+      '<div class="br-prof"><div class="br-av" style="width:44px;height:44px">' + avHTML() + '</div><div><div style="font-size:16px;font-weight:600">个人</div><div style="font-size:12px;color:#8a909e">' + (S.inco ? '无痕模式已开启' : '正常浏览') + '</div></div></div>' +
+      '<div class="br-grid"><div data-m="fav">★<br>收藏夹</div><div data-m="hist">⟲<br>历史浏览记录</div><div data-m="dl">⤓<br>下载</div><div data-m="set">⚙<br>设置</div></div>' +
+      '<div class="br-sw" data-m="inco"><span>无痕模式</span><span class="br-tg ' + (S.inco ? 'on' : '') + '"></span></div>' +
+      '<div class="br-sw" data-m="night"><span>日夜切换（' + (S.night ? '夜间' : '日间') + '）</span><span class="br-tg ' + (S.night ? 'on' : '') + '"></span></div>' +
+      '<div class="br-grid"><div data-m="home">⌂<br>首页</div><div data-m="newtab">＋<br>新标签页</div><div data-m="addfav" style="' + (canFav ? '' : 'opacity:.4') + '">☆<br>添加到收藏夹</div><div data-m="desk">▣<br>返回桌面</div>' +
+      '<div data-m="clear">⌫<br>删除数据</div><div data-m="close">✕<br>关闭菜单</div></div>';
+  }
+  function render() {
+    pg.classList.toggle('night', S.night);
+    renderTop(); renderBody(); renderBot();
+  }
+  function openMenu() { renderMenu(); $b('brMenu').classList.add('on'); }
+  function closeMenu() { $b('brMenu').classList.remove('on'); }
+  function menuAct(k) {
+    if (k === 'fav') { closeMenu(); T().cur = { kind: 'list', title: '收藏夹', items: S.favs.slice() }; render(); }
+    else if (k === 'hist') { closeMenu(); T().cur = { kind: 'list', title: '历史浏览记录', items: S.hist.slice().reverse().map(function (x) { return { title: x.title, url: x.url }; }) }; render(); }
+    else if (k === 'inco') { S.inco = !S.inco; renderMenu(); render(); }
+    else if (k === 'night') { S.night = !S.night; renderMenu(); render(); }
+    else if (k === 'home') { closeMenu(); go({ kind: 'home' }); }
+    else if (k === 'newtab') { closeMenu(); newTab(); render(); }
+    else if (k === 'addfav') {
+      var c = T().cur;
+      if (c.kind === 'page' || c.kind === 'search') {
+        var url = c.url, title = c.title || url;
+        if (!S.favs.some(function (f) { return f.url === url; })) S.favs.push({ title: title, url: url });
+        saveAll();
+      }
+      closeMenu(); render();
+    }
+    else if (k === 'desk') { closeMenu(); pg.classList.remove('on'); }
+    else if (k === 'clear') { S.hist = []; saveAll(); closeMenu(); render(); }
+    else if (k === 'close') { closeMenu(); }
+  }
+  function openBrowser() {
+    if (!S.tabs.length) newTab();
+    pg.classList.add('on'); render();
   }
 
-  function summarize() {
-    var cid = (typeof cid0 === 'function') ? cid0() : '';
-    var f = (typeof friends !== 'undefined' ? friends : []).find(function (x) { return x && x.id === cid; });
-    if (!f || typeof cs_callWithFallback !== 'function' || typeof cs_buildChatSystem !== 'function') return showError('先在聊天里选一个角色再来总结。');
-    var material = '', ask = '';
-    if (br.mode === 'search' && br.results.length) {
-      material = br.results.map(function (r, i) { return (i + 1) + '. ' + r.title + '｜' + r.snip + '｜' + r.href; }).join('\n');
-      ask = '以下是搜索「' + br.q + '」的结果。请用你自己的口吻：挑出最值得看的两三条并说说为什么，其余一句带过。只根据下面的结果说，不要编造结果里没有的内容。';
-    } else if (br.mode === 'page' && br.page) {
-      material = br.page.text;
-      ask = '以下是一个网页的正文。请用你自己的口吻总结重点，三到五句。只根据正文说，不要编造正文里没有的内容。';
-    } else return showError('先搜索，或打开一个网页，再让 char 总结。');
-    var box = document.createElement('div'); box.className = 'br-sum'; box.textContent = '他在看……';
-    $b('brBody').insertBefore(box, $b('brBody').firstChild);
-    cs_callWithFallback([
-      { role: 'system', content: cs_buildChatSystem(f) },
-      { role: 'user', content: ask + '\n\n' + material }
-    ], 500, cid, 'chat').then(function (out) {
-      var body = (typeof cs_takeThink === 'function') ? cs_takeThink(String(out || '')).body : String(out || '');
-      box.textContent = String(body || '').trim() || '（没有生成内容）';
-    }, function () { box.textContent = '总结失败，请检查聊天接口。'; });
-  }
-
-  $b('brGo').addEventListener('click', function () {
-    var v = ($b('brUrl').value || '').trim(); if (!v) return;
-    if (/^https?:\/\//i.test(v)) brPageOpen(v); else brSearch(v);
+  pg.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.closest) return;
+    if (t.closest('#brMenu') && !t.closest('#brSheet')) { closeMenu(); return; }
+    var m = t.closest('[data-m]'); if (m && t.closest('#brSheet')) { menuAct(m.getAttribute('data-m')); return; }
+    var o = t.closest('[data-open]'); if (o) { loadPage(o.getAttribute('data-open')); return; }
+    if (t.closest('#brGo')) { goFromInput($b('brUrl') ? $b('brUrl').value : ''); return; }
+    if (t.closest('#brClose')) { pg.classList.remove('on'); return; }
+    if (t.closest('#brAvBtn') || t.closest('#brMenuBtn')) { openMenu(); return; }
+    if (t.closest('#brBk')) { back(); return; }
+    if (t.closest('#brFw')) { fwd(); return; }
+    if (t.closest('#brNew')) { newTab(); render(); return; }
+    if (t.closest('#brTabs')) { S.cur = (S.cur + 1) % S.tabs.length; render(); return; }
+    if (t.closest('#brHome')) { go({ kind: 'home' }); return; }
   });
-  $b('brUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') $b('brGo').click(); });
-  $b('brClose').addEventListener('click', closeBrowser);
-  $b('brSum').addEventListener('click', summarize);
-  $b('brBody').addEventListener('click', function (e) {
-    var t = e.target; var i = t && t.getAttribute && t.getAttribute('data-br-open');
-    if (i !== null && i !== undefined && br.results[i]) brPageOpen(br.results[i].href);
+  pg.addEventListener('keydown', function (e) {
+    if (!e.target || e.key !== 'Enter') return;
+    if (e.target.id === 'brUrl') goFromInput(e.target.value);
+    if (e.target.id === 'brQ') goFromInput(e.target.value);
   });
+
   document.addEventListener('click', function (e) {
     var t = e.target; if (!t || !t.closest) return;
     var cell = t.closest('.app');
