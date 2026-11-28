@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
                             if (a0 != null) aa = a0;
                         } catch (Exception e) {
                         }
-                        if (mm.startsWith("mcp")) {
+                        if (mm.startsWith("mcp") || mm.equals("webFetch")) {
                             final String fid = idRaw;
                             final String fm = mm;
                             final JSONObject fa = aa;
@@ -508,7 +508,34 @@ public class MainActivity extends Activity {
         return "null";
     }
 
+    String fetchPage(String url) throws Exception {
+        if (!(url.startsWith("http://") || url.startsWith("https://"))) throw new Exception("只能打开 http/https 网址");
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(20000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+        c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
+        int code = c.getResponseCode();
+        java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) {
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"));
+            String l;
+            while ((l = br.readLine()) != null && sb.length() < 300000) sb.append(l).append('\n');
+            br.close();
+        }
+        return sb.toString();
+    }
+
     String handleMcp(String mm, JSONObject a) throws Exception {
+        if ("webFetch".equals(mm)) {
+            try {
+                return JSONObject.quote(fetchPage(a.optString("url")));
+            } catch (Exception ex) {
+                return JSONObject.quote("ERR:" + ex.getMessage());
+            }
+        }
         if ("mcpList".equals(mm)) return sp().getString("mcp_servers", "[]");
         if ("mcpSave".equals(mm)) {
             sp().edit().putString("mcp_servers", a.optString("json", "[]")).apply();
