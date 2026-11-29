@@ -41049,13 +41049,14 @@ function ntSave(c) {
 function ntOpts(c) { return { see: !!c.see, act: !!c.act, img: !!c.img }; }
 function ntProPush(c) { return NT.call('setProactive', { on: !!c.pro, minutes: c.proMin || 60, qs: c.proQs, qe: c.proQe, screenOnly: !!c.proScreen }); }
 /* 后台 char 主动发来的消息：打开小手机后按顺序放进传讯，和主聊天一样有未读红点 */
-function ntDrainInbox() {
+function ntDrainInbox(openIt) {
   if (!NT.ok || typeof receiveMsg !== 'function') return;
-  var c = ntCfg(); if (!c.charId) return;
+  var c = ntCfg();
   NT.call('drainInbox').then(function (arr) {
+    if (arr && arr.length && openIt && typeof openChat === 'function') { try { openChat(arr[arr.length - 1].cid || c.charId); } catch (eO) {} }
     if (!arr || !arr.length) return;
     arr.forEach(function (m, i) {
-      setTimeout(function () { try { receiveMsg(c.charId, String(m.t || '')); } catch (e) {} }, i * 500);
+      setTimeout(function () { try { receiveMsg(m.cid || c.charId, String(m.t || '')); } catch (e) {} }, i * 500);
     });
   });
 }
@@ -41166,6 +41167,16 @@ function ntFillAvatars(root) {
     ntAvUrl(f.av, function (u) { if (u) { el.style.backgroundImage = 'url("' + u + '")'; el.textContent = ''; } });
   });
 }
+/* 所有角色（按全局开关）推给原生，原生定时器会逐个角色主动说话 */
+function ntPushChars() {
+  if (!NT.ok) return;
+  var arr = ntFriends().filter(function (f) { return f && f.id; }).map(function (f) {
+    var sys = ''; try { sys = ntMainSys(f) || ''; } catch (e) {}
+    var ctx = ''; try { ctx = ntContext(f, !!sys) || ''; } catch (e) {}
+    return { id: f.id, name: ntDisp(f), persona: ntPersona(f), sysMain: sys, context: ctx };
+  });
+  NT.call('setChars', { json: JSON.stringify(arr) });
+}
 function ntPushChar(cb) {
   var c = ntCfg(), f = ntFriends().find(function (x) { return x.id === c.charId; });
   if (!f) { NT.call('setChar', { name: '', avatar: '', persona: '', userName: '', context: '', sysMain: '', ban: '[]' }).then(function () { if (cb) cb(); }); return; }
@@ -41230,6 +41241,7 @@ setTimeout(function () {
 }, 5000);
 setInterval(function () { if (NT.ok && ntCfg().ball) { ntGuessChar(); ntPushChar(); } }, 180000);
 setInterval(function () { if (!document.hidden) ntDrainInbox(); }, 20000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { ntDrainInbox(true); }, 400); });
 
 /* ---------- 界面 ---------- */
 function ntSetSt(id, txt, ok) {
@@ -41422,7 +41434,7 @@ function ntBind() {
 document.addEventListener('visibilitychange', function () {
   if (!document.hidden) {
     ntStatus(); ntRenderLocks(); ntRenderReqs(); bgStatus();
-    if (NT.ok) { ntPushApi(); ntGuessChar(); if (ntCfg().ball) ntPushChar(); setTimeout(ntDrainInbox, 800); }
+    if (NT.ok) { ntPushApi(); ntGuessChar(); ntPushChars(); if (ntCfg().ball) ntPushChar(); setTimeout(ntDrainInbox, 800); }
   }
 });
 /* ---------- 通知与后台消息（独立页面） ---------- */
