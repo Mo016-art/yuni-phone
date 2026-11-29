@@ -287,37 +287,15 @@ public class YuniA11yService extends AccessibilityService {
     }
 
     public void scheduleProactive() {
-        try {
-            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-            PendingIntent pi = tickPi();
-            if (am != null) am.cancel(pi);
-            if (!sp().getBoolean("pro_on", false)) return;
-            if (tickRx == null) {
-                tickRx = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context c, Intent i) {
-                        onProTick();
-                    }
-                };
-                IntentFilter f = new IntentFilter(ACT_TICK);
-                if (Build.VERSION.SDK_INT >= 33) {
-                    registerReceiver(tickRx, f, Context.RECEIVER_NOT_EXPORTED);
-                } else {
-                    registerReceiver(tickRx, f);
-                }
-            }
-            int min = Math.max(5, sp().getInt("pro_min", 60));
-            long ms = (long) (min * 60000L * (0.8 + Math.random() * 0.4));
-            if (am != null) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + ms, pi);
-        } catch (Exception e) {
-        }
+        /* 定时器已经挪到 YuniProReceiver，不再依赖无障碍服务是否开着 */
+        YuniProReceiver.schedule(this);
     }
 
     void onProTick() {
         scheduleProactive();
         if (agent == null || agent.isRunning()) return;
         SharedPreferences p = sp();
-        if (p.getBoolean("pro_screen", true)) {
+        if (p.getBoolean("pro_screen", false)) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null && !pm.isInteractive()) return;
         }

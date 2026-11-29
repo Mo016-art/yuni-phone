@@ -38,13 +38,18 @@ public class YuniAgent {
     String banRaw = "";
     ArrayList<Object[]> banCache = new ArrayList<Object[]>();
     volatile String lastInfo = "";
+    Context ctx0;
     volatile ArrayList<String[]> overrideSnap = null;
     // {role, content, screen, img}
     final ArrayList<String[]> hist = new ArrayList<String[]>();
 
-    YuniAgent(YuniA11yService s) {
+    YuniAgent(YuniA11yService s) { this(s, s); }
+
+    /* c：一定有（取偏好、发通知用）；s：可以为空（无障碍关着时，字幕和读屏幕自动跳过） */
+    YuniAgent(Context c, YuniA11yService s) {
         svc = s;
-        sp = s.getSharedPreferences("yuni", Context.MODE_PRIVATE);
+        ctx0 = c;
+        sp = c.getSharedPreferences("yuni", Context.MODE_PRIVATE);
         loadHist();
     }
 
@@ -180,8 +185,8 @@ public class YuniAgent {
                 } catch (Exception e) {
                     prRes("出错：" + clip(String.valueOf(e.getMessage()), 80));
                     if (force) {
-                        svc.subtitle("（出错了：" + clip(String.valueOf(e.getMessage()), 100) + "）");
-                        svc.subtitleEnd(5000);
+                        subSafe("（出错了：" + clip(String.valueOf(e.getMessage()), 100) + "）");
+                        subEndSafe(5000);
                     }
                 } finally {
                     muteSub = false;
@@ -208,8 +213,8 @@ public class YuniAgent {
         if (url.length() == 0 || key.length() == 0) {
             prRes("没有接口配置，先打开小手机进「真机陪伴」");
             if (force) {
-                svc.subtitle("还没拿到 API 配置，先打开 Yuni Phone 的「设置 → 真机陪伴」停一下。");
-                svc.subtitleEnd(5000);
+                subSafe("还没拿到 API 配置，先打开 Yuni Phone 的「设置 → 真机陪伴」停一下。");
+                subEndSafe(5000);
             }
             return;
         }
@@ -261,8 +266,8 @@ public class YuniAgent {
         if (reply.contains("@@SKIP") || text.length() == 0) {
             prRes("这次决定不说话（模型选了 SKIP 或没输出）");
             if (force) {
-                svc.subtitle("（他这会儿不想打扰你，晚点再说）");
-                svc.subtitleEnd(3500);
+                subSafe("（他这会儿不想打扰你，晚点再说）");
+                subEndSafe(3500);
             }
             return;
         }
@@ -291,7 +296,8 @@ public class YuniAgent {
         addHist("assistant", text, "", "");
         sp.edit().putString("pro_last", text).apply();
         prRes("已发出：" + clip(text, 20));
-        if (askId.length() > 0) svc.deliverRequest(text, askId);
+        if (svc == null) notifyText(text);
+        else if (askId.length() > 0) svc.deliverRequest(text, askId);
         else svc.deliver(text);
     }
 
@@ -619,7 +625,26 @@ public class YuniAgent {
         }
     }
 
+    void subSafe(String t) { if (svc != null) svc.subtitle(t); }
+    void subEndSafe(int ms) { if (svc != null) svc.subtitleEnd(ms); }
+
+    /* 无障碍关着时，主动说的话直接发通知 */
+    void notifyText(String t) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) ctx0.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new android.app.NotificationChannel("char_msg", "char 的消息", android.app.NotificationManager.IMPORTANCE_HIGH));
+            }
+            android.app.Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
+                ? new android.app.Notification.Builder(ctx0, "char_msg") : new android.app.Notification.Builder(ctx0);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("消息").setContentText(t).setAutoCancel(true);
+            nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+        } catch (Exception e) {}
+    }
+
     String screenNow() {
+        if (svc == null) return "";
         String s = svc.onMain(new Callable<String>() {
             public String call() {
                 return svc.readScreen();
@@ -1274,7 +1299,7 @@ public class YuniAgent {
                             long now = System.currentTimeMillis();
                             if (now - lastUi > 80) {
                                 lastUi = now;
-                                if (!muteSub) svc.subtitle(display(sb.toString()));
+                                if (!muteSub && svc != null) svc.subtitle(display(sb.toString()));
                             }
                         }
                     } catch (Exception e) {
@@ -1293,7 +1318,7 @@ public class YuniAgent {
             }
         }
         String out = sb.toString();
-        if (!muteSub) svc.subtitle(disp(out));
+        if (!muteSub && svc != null) svc.subtitle(disp(out));
         return out;
     }
 

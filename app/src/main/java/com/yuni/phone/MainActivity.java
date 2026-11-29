@@ -339,7 +339,7 @@ public class MainActivity extends Activity {
                 .putInt("pro_qs", a.optInt("qs", 23))
                 .putInt("pro_qe", a.optInt("qe", 8))
                 .putBoolean("pro_screen", a.optBoolean("screenOnly", false)).apply();
-            if (s != null) s.scheduleProactive();
+            YuniProReceiver.schedule(getApplicationContext());
             return "{\"live\":" + (s != null) + "}";
         }
         if ("setCompanion".equals(m)) {
