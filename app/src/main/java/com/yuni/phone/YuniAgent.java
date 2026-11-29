@@ -39,6 +39,9 @@ public class YuniAgent {
     ArrayList<Object[]> banCache = new ArrayList<Object[]>();
     volatile String lastInfo = "";
     Context ctx0;
+    /* 多角色主动说话时，标明这条是谁发的 */
+    String forCid = "";
+    String forName = "";
     volatile ArrayList<String[]> overrideSnap = null;
     // {role, content, screen, img}
     final ArrayList<String[]> hist = new ArrayList<String[]>();
@@ -296,7 +299,7 @@ public class YuniAgent {
         addHist("assistant", text, "", "");
         sp.edit().putString("pro_last", text).apply();
         prRes("已发出：" + clip(text, 20));
-        if (svc == null) notifyText(text);
+        if (svc == null || forCid.length() > 0) notifyText(text);
         else if (askId.length() > 0) svc.deliverRequest(text, askId);
         else svc.deliver(text);
     }
@@ -630,15 +633,36 @@ public class YuniAgent {
 
     /* 无障碍关着时，主动说的话直接发通知 */
     void notifyText(String t) {
+        /* 1) 先存进收件箱：网页打开后会取出来，插进对应角色的聊天里 */
+        try {
+            android.content.SharedPreferences ib = ctx0.getSharedPreferences("yuni", Context.MODE_PRIVATE);
+            org.json.JSONArray a = new org.json.JSONArray(ib.getString("inbox", "[]"));
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("t", t);
+            o.put("cid", forCid);
+            o.put("name", forName);
+            o.put("ts", System.currentTimeMillis());
+            a.put(o);
+            org.json.JSONArray keep = new org.json.JSONArray();
+            for (int i = Math.max(0, a.length() - 30); i < a.length(); i++) keep.put(a.get(i));
+            ib.edit().putString("inbox", keep.toString()).apply();
+        } catch (Exception e) {}
+        /* 2) 再弹通知：点它直接打开 App，网页打开后自动跳到聊天 */
         try {
             android.app.NotificationManager nm = (android.app.NotificationManager) ctx0.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
             if (android.os.Build.VERSION.SDK_INT >= 26) {
                 nm.createNotificationChannel(new android.app.NotificationChannel("char_msg", "char 的消息", android.app.NotificationManager.IMPORTANCE_HIGH));
             }
+            android.content.Intent oi = new android.content.Intent(ctx0, MainActivity.class);
+            oi.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int fl = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (android.os.Build.VERSION.SDK_INT >= 23) fl |= android.app.PendingIntent.FLAG_IMMUTABLE;
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx0, 7732, oi, fl);
             android.app.Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
                 ? new android.app.Notification.Builder(ctx0, "char_msg") : new android.app.Notification.Builder(ctx0);
-            b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("消息").setContentText(t).setAutoCancel(true);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(forName.length() > 0 ? forName : "消息").setContentText(t)
+                .setAutoCancel(true).setContentIntent(pi);
             nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
         } catch (Exception e) {}
     }

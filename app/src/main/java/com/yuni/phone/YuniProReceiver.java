@@ -34,6 +34,38 @@ public class YuniProReceiver extends BroadcastReceiver {
         } catch (Exception e) {}
     }
 
+    /* 按全局开关：所有角色轮流主动说话。每个角色跑完恢复原来的资料，不串号 */
+    static void runAll(Context c) {
+        SharedPreferences sp = c.getSharedPreferences("yuni", Context.MODE_PRIVATE);
+        org.json.JSONArray arr;
+        try { arr = new org.json.JSONArray(sp.getString("chars_json", "[]")); } catch (Exception ex) { arr = new org.json.JSONArray(); }
+        if (arr.length() == 0) {
+            try { new YuniAgent(c, null).doProactive(false); } catch (Exception ex) {}
+            return;
+        }
+        String oName = sp.getString("char_name", ""), oPersona = sp.getString("char_persona", "");
+        String oSys = sp.getString("char_sysmain", ""), oCtx = sp.getString("char_context", "");
+        String oId = sp.getString("char_id", ""), oHist = sp.getString("chat_hist", "[]");
+        for (int i = 0; i < arr.length(); i++) {
+            try {
+                org.json.JSONObject o = arr.getJSONObject(i);
+                sp.edit().putString("char_name", o.optString("name"))
+                    .putString("char_persona", o.optString("persona"))
+                    .putString("char_sysmain", o.optString("sysMain"))
+                    .putString("char_context", o.optString("context"))
+                    .putString("char_id", o.optString("id"))
+                    .putString("chat_hist", "[]").apply();
+                YuniAgent ag = new YuniAgent(c, null);
+                ag.forCid = o.optString("id");
+                ag.forName = o.optString("name");
+                ag.doProactive(false);
+            } catch (Exception ex) {}
+        }
+        sp.edit().putString("char_name", oName).putString("char_persona", oPersona)
+            .putString("char_sysmain", oSys).putString("char_context", oCtx)
+            .putString("char_id", oId).putString("chat_hist", oHist).apply();
+    }
+
     @Override
     public void onReceive(Context c, Intent intent) {
         try {
@@ -44,7 +76,8 @@ public class YuniProReceiver extends BroadcastReceiver {
                 PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
                 if (pm != null && !pm.isInteractive()) return;
             }
-            new YuniAgent(c, null).proactive(false);
+            final Context fc = c;
+            new Thread(new Runnable() { public void run() { runAll(fc); } }).start();
         } catch (Exception e) {}
     }
 }

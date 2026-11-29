@@ -294,7 +294,11 @@ public class MainActivity extends Activity {
             }
             return arr.toString();
         }
-        if ("setChar".equals(m)) {
+        if ("setChars".equals(m)) {
+    sp().edit().putString("chars_json", a.optString("json", "[]")).apply();
+    return "true";
+    }
+    if ("setChar".equals(m)) {
             sp().edit().putString("char_name", a.optString("name"))
                 .putString("char_avatar", a.optString("avatar"))
                 .putString("char_persona", a.optString("persona"))
