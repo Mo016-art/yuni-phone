@@ -40,7 +40,7 @@ public class YuniProReceiver extends BroadcastReceiver {
         org.json.JSONArray arr;
         try { arr = new org.json.JSONArray(sp.getString("chars_json", "[]")); } catch (Exception ex) { arr = new org.json.JSONArray(); }
         if (arr.length() == 0) {
-            try { new YuniAgent(c, null).doProactive(false); } catch (Exception ex) {}
+            try { new YuniAgent(c, YuniA11yService.inst).doProactive(false); } catch (Exception ex) {}
             return;
         }
         String oName = sp.getString("char_name", ""), oPersona = sp.getString("char_persona", "");
@@ -55,7 +55,7 @@ public class YuniProReceiver extends BroadcastReceiver {
                     .putString("char_context", o.optString("context"))
                     .putString("char_id", o.optString("id"))
                     .putString("chat_hist", "[]").apply();
-                YuniAgent ag = new YuniAgent(c, null);
+                YuniAgent ag = new YuniAgent(c, YuniA11yService.inst);
                 ag.forCid = o.optString("id");
                 ag.forName = o.optString("name");
                 ag.doProactive(false);
