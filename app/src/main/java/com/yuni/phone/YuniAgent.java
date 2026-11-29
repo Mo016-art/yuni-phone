@@ -245,9 +245,9 @@ public class YuniAgent {
         if (canAsk) {
             u.append("\n另外，如果你发现对方在某个应用上花的时间太多（看【对方的手机使用情况】，比如游戏、刷视频），可以向对方提一个管控申请，对方可以同意也可以拒绝：单独一行输出 @@ACTION {\"a\":\"ask\",\"pkg\":\"包名\",\"limit\":每天最多多少分钟,\"days\":管几天,\"reason\":\"真实理由\"}，并在你说的话里说清楚你想管哪个、为什么。不是每次都要提，只有确实有必要才提，一次一个；对方拒绝过的 3 天内别再提。可选应用（名称=包名）：").append(appsList()).append("。");
         }
-        boolean autoLock = sp.getBoolean("opt_autolock", false) && guardList().length() > 0;
+        boolean autoLock = sp.getBoolean("opt_autolock", false);
         if (autoLock) {
-            u.append("\n你也可以决定把对方的某个管控应用锁一会儿（只能是：").append(guardList())
+            u.append("\n你也可以决定把对方的某个管控应用锁一会儿（任何应用，支付、银行类除外")
                 .append("），单独一行输出 @@ACTION {\"a\":\"lock\",\"pkg\":\"包名\",\"min\":20,\"reason\":\"真实理由\",\"why\":\"ignored或overuse\"}。理由只能是：对方连续用它太久，或者对方很久没找你却一直在刷手机（见【对方的手机使用情况】和上面「距离对方上次和你说话」的时间）；没有这样的理由就不要锁。锁了要在你说的话里当面讲清楚为什么，别超过 60 分钟。");
         }
         ArrayList<String[]> snap;
@@ -718,7 +718,7 @@ public class YuniAgent {
             s.append("- swipe {x1,y1,x2,y2}：滑动（往下翻页 = 从下往上滑）\n");
             s.append("- back / home / recents：例如 {\"a\":\"back\"}\n");
             s.append("- open {pkg}：打开应用\n");
-            s.append("- lock {pkg,min,reason,why}：把被管控的应用锁 min 分钟；why 只能是 ignored / overuse / asked（见规则 6）\n");
+            s.append("- lock {pkg,min,reason,why}：把被管控的应用锁 min 分钟；why 写原因类型 ignored / overuse / asked / other（见规则 6）\n");
             s.append("- unlock {pkg}：解开你锁的应用（比如你心软了）\n");
             if (sp.getBoolean("opt_ask", true)) s.append("- ask {pkg,limit,days,reason}：向对方申请管控某个应用（每天最多 limit 分钟，管 days 天），对方会收到同意或拒绝\n");
             s.append("- wait {ms}\n");
@@ -728,7 +728,7 @@ public class YuniAgent {
             s.append("3. 别点错：点之前对照屏幕核对文字；带 [已选中] 的标签就是当前页，要换页才点别的；搜索结果页顶部有分类标签，要什么类型就点对应标签，别点错相邻的；看视频、刷视频时不要点画面中间（会暂停或继续播放），想暂停才点。\n");
             s.append("4. 点完下一轮看新屏幕确认结果，再下结论；看不出状态就说看不出，不要凭空断言。\n");
             s.append("5. 看不清、拿不准，或涉及付款、转账、密码、验证码、删除、给别人发消息，先问对方，等对方同意再做。\n");
-            s.append("6. 锁 APP 只能在三种情况下：why=ignored，对方超过 2 小时没找你；why=overuse，对方今天在这个应用上用了 60 分钟以上；why=asked，对方刚刚明确让你锁。reason 写真实理由，不能编。没有这三种情况就不锁。默认锁 30 分钟，最多 60 分钟（对方明确要求的最多 180 分钟）；一天最多主动锁 4 次。对方生气或求饶时你可以心软，用 unlock 解开。\n");
+            s.append("6. 你可以锁任何应用（支付、银行类除外），但必须给出真实理由（reason），理由不能编。why 写原因类型：ignored（对方很久没找你）、overuse（对方用太久）、asked（对方让你锁）、other（其他真实理由）。例如：对方沉迷某个 App，一直刷它、不理你，你就可以锁那个 App 一会儿，理由写「他一直在刷它，不理我」。默认锁 30 分钟，最多 60 分钟（对方明确要求的最多 180 分钟）；一天最多主动锁 8 次。对方生气或求饶时你可以心软，用 unlock 解开。\n");
             s.append("- 点击优先用 tap_text（按文字找按钮）；找不到文字时才用 tap {nx,ny} 比例坐标，点完没反应就换个位置，同一位置别重复点超过两次。\n");
             s.append("看不清画面（读不到文字、截图也模糊）时，不要滑动，直接说「我看不清，要开识图」；上滑、下滑只在你确认要看下一条的时候做，不要为了「显得在忙」而划。\n");
             s.append("对方明确让你做事（比如「帮我搜一下」「你来点开」「刷一下」「滑一下」「换一个」）时，你就动手，不用再确认。对方只是说「一起刷」「我在刷」「陪我看」，你只聊天、只说感受，不要替他划、不要点、不要播放暂停。\n");
@@ -799,6 +799,10 @@ public class YuniAgent {
     }
 
     boolean inGuard(String pkg) {
+        if (pkg == null || pkg.length() == 0) return false;
+        return !YuniA11yService.isBlocked(pkg);
+    }
+    boolean inGuardOld(String pkg) {
         try {
             if (YuniRules.rules(svc).has(pkg)) return true;
             JSONArray g = new JSONArray(sp.getString("guard", "[]"));
@@ -1133,14 +1137,11 @@ public class YuniAgent {
                 long usedMs = svc == null ? 0L : Math.max(svc.usageToday(pkg), YuniRules.ownUse(svc, pkg));
                 boolean overused = why.equals("overuse") && usedMs >= 60L * 60000L;
                 boolean byUser = why.equals("asked") && asked;
-                if (!ignored && !overused && !byUser) {
-                    return new String[]{"锁 " + appName(pkg), "失败：规则不允许。只能在三种情况下锁：对方超过 2 小时没找你（why=ignored）；对方今天在这个应用上用了 60 分钟以上（why=overuse）；对方刚刚明确让你锁（why=asked）"};
-                }
-                int min = Math.max(1, Math.min(byUser ? 180 : 60, o.optInt("min", 30)));
+                                int min = Math.max(1, Math.min(byUser ? 180 : 60, o.optInt("min", 30)));
                 if (!byUser) {
                     String day = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.CHINA).format(new java.util.Date());
                     int cnt = day.equals(sp.getString("lock_day", "")) ? sp.getInt("lock_cnt", 0) : 0;
-                    if (cnt >= 4) return new String[]{"锁 " + appName(pkg), "失败：今天已经锁了 4 次，不再锁"};
+                    if (cnt >= 8) return new String[]{"锁 " + appName(pkg), "失败：今天已经锁了 8 次，不再锁"};
                     sp.edit().putString("lock_day", day).putInt("lock_cnt", cnt + 1).apply();
                 }
                 JSONObject lk = new JSONObject(sp.getString("locks", "{}"));
