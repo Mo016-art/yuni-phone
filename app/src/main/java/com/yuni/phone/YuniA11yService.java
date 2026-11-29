@@ -1032,6 +1032,8 @@ public class YuniA11yService extends AccessibilityService {
         h.post(new Runnable() {
             public void run() {
                 if (wm == null) return;
+                /* 悬浮球关着就不显示字幕，也不再创建气泡 */
+                if (ball == null) { removeBubble(); return; }
                 h.removeCallbacks(hideBubbleRun);
                 if (bubble == null) createBubble();
                 if (bubble != null) {

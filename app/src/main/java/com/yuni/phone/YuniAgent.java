@@ -416,7 +416,11 @@ public class YuniAgent {
         int max = sp.getInt("opt_steps", 20);
         final boolean auto = text.matches("(?s).*(你自己刷|你来刷|你自己玩|你来玩).*");
         if (auto) max = 60;
-        final boolean explicitReq = text.matches("(?s).*(帮我|替我|你来|帮忙|你去|让你|给我|你自己|你来刷|你来玩).*");
+        final boolean explicitWord = text.matches("(?s).*(帮我|替我|你来|帮忙|你去|让你|给我|你自己|你来刷|你来玩).*");
+        /* 明确说要他动手的操作词（刷一下、滑一下、点开、换一个……）也算明确让他做事；「一起刷」「陪我看」这类只算陪看 */
+        final boolean actionWord = text.matches("(?s).*(刷一下|刷个|刷视频|刷短视频|滑一下|滑个|划一下|划个|点开|打开|搜一下|播放|暂停|换一个|下一个|下一条|切到|进入).*");
+        final boolean togetherOnly = text.matches("(?s).*(一起|我在刷|我在看|陪我).*") && !text.matches("(?s).*(帮我|替我|你来|给我|让你|你刷|你滑|你划|你点|你去).*");
+        final boolean explicitReq = explicitWord || (actionWord && !togetherOnly);
         curExplicit = explicitReq || text.matches("(?s).*(玩|陪我|一起|开局|来一局|开始|帮我|你来|查|点|订|买).*");
         mcpHit = mcpMentioned(text);
         if (mcpHit) curExplicit = true;
@@ -727,7 +731,7 @@ public class YuniAgent {
             s.append("6. 锁 APP 只能在三种情况下：why=ignored，对方超过 2 小时没找你；why=overuse，对方今天在这个应用上用了 60 分钟以上；why=asked，对方刚刚明确让你锁。reason 写真实理由，不能编。没有这三种情况就不锁。默认锁 30 分钟，最多 60 分钟（对方明确要求的最多 180 分钟）；一天最多主动锁 4 次。对方生气或求饶时你可以心软，用 unlock 解开。\n");
             s.append("- 点击优先用 tap_text（按文字找按钮）；找不到文字时才用 tap {nx,ny} 比例坐标，点完没反应就换个位置，同一位置别重复点超过两次。\n");
             s.append("看不清画面（读不到文字、截图也模糊）时，不要滑动，直接说「我看不清，要开识图」；上滑、下滑只在你确认要看下一条的时候做，不要为了「显得在忙」而划。\n");
-            s.append("只有对方明确让你做事（比如「帮我搜一下」「你来点开」）时，你才动手。对方说「一起刷」「我在刷」「陪我看」，你只聊天、只说感受，不要替他划、不要点、不要播放暂停。\n");
+            s.append("对方明确让你做事（比如「帮我搜一下」「你来点开」「刷一下」「滑一下」「换一个」）时，你就动手，不用再确认。对方只是说「一起刷」「我在刷」「陪我看」，你只聊天、只说感受，不要替他划、不要点、不要播放暂停。\n");
             s.append("7. 遇到弹窗、广告、权限框，先关掉再继续；点了没反应就换种方式（tap_text 换成 tap 坐标，或先滑动找一下），同一个动作别重复超过两次。\n");
             if (sp.getBoolean("opt_ask", true)) s.append("8. 想长期管对方的某个应用（比如刷视频、刷短视频的），不能直接动手，要先用 ask 申请，理由要真实（看【对方的手机使用情况】）；对方同意后才算数，被拒绝就别再纠缠。\n");
             int[] ssz = svc.screenSize();
