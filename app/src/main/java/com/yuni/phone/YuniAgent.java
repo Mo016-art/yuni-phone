@@ -679,7 +679,7 @@ public class YuniAgent {
             if (sp.getBoolean("opt_img", false)) s.append("同时会附一张当前画面的截图，用它判断页面状态和看图片、视频画面（只能看到这一帧，听不到声音）。");
             s.append("\n");
         }
-        if (act) {
+        if (svc != null && (act)) {
             s.append("你可以替对方操作手机。动作写成独立的行，格式严格为：\n");
             s.append("@@ACTION {\"a\":\"tap_text\",\"text\":\"搜索\"}\n");
             s.append("可用动作：\n");
@@ -716,9 +716,9 @@ public class YuniAgent {
         }
         String mcpP = curExplicit ? mcpToolsPrompt() : "";
         if (mcpP.length() > 0) s.append(mcpP).append("\n");
-        String rsum = YuniRules.summary(svc);
+        String rsum = svc == null ? "" : YuniRules.summary(svc);
         if (rsum.length() > 0) s.append(rsum).append("\n");
-        String us = svc.usageSummary();
+        String us = svc == null ? "" : svc.usageSummary();
         if (us.length() > 0) s.append(us).append("\n");
         s.append("\n记住：你是「").append(name).append("」本人，不是助手。除动作行外，每一句都是你自己会发给对方的话，别出现“好的”“收到”“我来帮你”“请稍等”这类助手腔。\n");
         return s.toString();
@@ -1085,7 +1085,8 @@ public class YuniAgent {
             if ("open".equals(a)) {
                 String pkg = o.optString("pkg");
                 if (YuniA11yService.isBlocked(pkg)) return new String[]{"打开 " + pkg, "不允许：支付、银行类"};
-                Intent li = svc.getPackageManager().getLaunchIntentForPackage(pkg);
+                if (svc == null) return new String[]{"打开 " + pkg, "失败：无障碍没开，打不开应用"};
+            Intent li = svc.getPackageManager().getLaunchIntentForPackage(pkg);
                 if (li == null) return new String[]{"打开 " + pkg, "失败：没有这个应用"};
                 li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 svc.startActivity(li);
@@ -1101,7 +1102,7 @@ public class YuniAgent {
                 long lastUser = sp.getLong("last_user_ts", 0);
                 boolean asked = curUserText.matches("(?s).*(锁|锁住|锁一下|锁起来|冻结).*");
                 boolean ignored = why.equals("ignored") && lastUser > 0 && now - lastUser >= 2L * 3600000L;
-                long usedMs = Math.max(svc.usageToday(pkg), YuniRules.ownUse(svc, pkg));
+                long usedMs = svc == null ? 0L : Math.max(svc.usageToday(pkg), YuniRules.ownUse(svc, pkg));
                 boolean overused = why.equals("overuse") && usedMs >= 60L * 60000L;
                 boolean byUser = why.equals("asked") && asked;
                 if (!ignored && !overused && !byUser) {
@@ -1119,7 +1120,7 @@ public class YuniAgent {
                 JSONObject rs = new JSONObject(sp.getString("lock_reasons", "{}"));
                 rs.put(pkg, clip(reason, 60));
                 sp.edit().putString("locks", lk.toString()).putString("lock_reasons", rs.toString()).apply();
-                svc.relock();
+                if (svc != null) svc.relock();
                 return new String[]{"锁住 " + appName(pkg) + " " + min + " 分钟", "ok"};
             }
             if ("ask".equals(a)) {
