@@ -30918,11 +30918,7 @@ function chatset_renderProactiveBehaviorModule() {
   html += '<div class="cs-subwrap' + (on ? '' : ' off') + '">';
   /* 主动发消息 */
   html += '<div class="cs-row"><label class="cs-check"><input type="checkbox" data-pro="' + 'chatset_proactive_message_enabled' + '"' + (pmOn ? ' checked' : '') + '><span>主动发消息</span></label>' +
-    '<div class="cs-sub">按间隔主动发起对话，内容基于情绪面板和记忆 APP</div>' +
-    '<div class="cs-sl-lab" style="margin-top:6px"><span>间隔</span><span class="cs-sl-val" id="csValPmIv">' + cs_durTxt(pmIvMin) + '</span></div>' +
-    '<select class="cs-select" id="csPmInterval">' + CS_IV_OPTS.map(function (m) {
-      return '<option value="' + m + '"' + (m === pmIvMin ? ' selected' : '') + '>' + cs_durTxt(m) + '</option>';
-    }).join('') + '</select></div>';
+    '<div class="cs-sub">主动发消息的时间由「通知与后台消息」里的全局设置统一控制</div>';
   /* 你很久没回 → TA 主动来找 */
   const idOn = chatset_chkboxOn('chatset_idle_nudge_enabled', true);
   const idMin = chatset_idleNudgeMin();
